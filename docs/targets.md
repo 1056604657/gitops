@@ -11,20 +11,23 @@ platform/gitops
 │   │   ├── order-api/
 │   │   │   ├── base/
 │   │   │   ├── stg/cluster-a-stg/
+│   │   │   │   ├── overlay/
 │   │   │   │   ├── target.yaml
 │   │   │   │   └── snapshots/
 │   │   │   └── prd/cluster-a-prd/
+│   │   │       ├── overlay/
 │   │   │       ├── target.yaml
 │   │   │       └── snapshots/
 │   │   └── frontend-web/
 │   └── project-b/
 │       └── order-api/
+├── components/
 ├── clusters/
 ├── bootstrap/
 └── platform/
 ```
 
-查找时先打开项目，再找服务。只取一个服务时，整个服务目录连同内部相对路径一起保留。
+查找时先打开项目，再找服务。首次接入只按[复制范围](../COPY.md)取基础清单、必要组件和 STG 的非敏感差异示例，不带已有目标或历史快照。
 
 全部项目共用一个私有 GitLab 项目 `platform/gitops`，使用一个受保护的 `main`。以下路径以内部仓库根目录为起点，对应公开交付包未来的 `code/`。示例中的集群 ID 全局唯一，由登记表绑定云、账号、项目和环境。
 
@@ -34,18 +37,30 @@ platform/gitops
 | 集群登记 | `clusters/cloud-a/cluster-a-stg/` | 平台团队，登记云、环境、所属项目、身份引用与允许的目标 |
 | 平台资源 | `platform/cluster-a-stg/` | 平台团队，管理命名空间、网络策略、配额和准入 |
 | 通用基础 | `projects/project-a/order-api/base/` | 部署模板维护者，定义 Deployment、Service、探针、资源及安全上下文 |
-| STG 当前版本 | `projects/project-a/order-api/stg/cluster-a-stg/target.yaml` | 登记订单 API 的测试快照路径和完整提交 SHA，STG 任务自动更新 |
-| PRD 当前版本 | `projects/project-a/order-api/prd/cluster-a-prd/target.yaml` | 仅在复核本项目批准后更新对应生产目标 |
-| 项目 B 当前版本 | `projects/project-b/order-api/prd/cluster-b-prd/target.yaml` | 服务同名也有独立路径与集群身份 |
+| 环境差异 | `projects/project-a/order-api/stg/cluster-a-stg/overlay/` | 登记该服务在目标环境的 Kustomize 补丁和非敏感配置，只用于制作快照 |
+| STG 期望版本 | `projects/project-a/order-api/stg/cluster-a-stg/target.yaml` | 登记订单 API 的测试快照路径和完整提交 SHA，STG 任务自动更新 |
+| PRD 期望版本 | `projects/project-a/order-api/prd/cluster-a-prd/target.yaml` | 仅在复核本项目批准后更新对应生产目标 |
+| 项目 B 期望版本 | `projects/project-b/order-api/prd/cluster-b-prd/target.yaml` | 服务同名也有独立路径与集群身份 |
 | 版本快照 | `projects/project-a/order-api/prd/cluster-a-prd/snapshots/rel-0042/` | 一份可独立渲染的部署文件。保留历史版本，不覆盖旧目录 |
 
 一个服务在一个集群的一个命名空间由一个 Application 管理。相同服务跨云、跨集群部署时每个目标独立登记、验证和记录。多个应用不得共同管理同一资源。共享资源归平台或明确的单一责任方。
 
-### 每个集群目录的两个入口
+### 每个集群目录的三个部分
 
+- `overlay/` 存制作快照用的环境差异。平台核对输入修订和影响。变更输入不会直接触发生产部署。
 - `snapshots/` 存清单。提交候选快照不会发布。先生成并保留候选提交 S，再记录它的完整 SHA。
 - `target.yaml` 记录这个服务在该环境和集群要使用的快照。它是控制器的目标索引，不是 Kubernetes 工作负载清单。ApplicationSet 只从已登记的目标记录生成 Application。只允许固定的项目、环境、服务和来源路径。子应用的 targetRevision 使用 S，path 指向该快照。禁止用共享 main 的最新提交作为所有子应用的版本。
 - 例如 A 从快照 A1 切到 A2，先提交 A2 的文件，再单独更新 A 的目标记录。B 的记录仍指向 B1。恢复 A 也只改 A 的记录，禁止对整个仓库执行版本回退。
+
+### 发布时以哪个版本为准
+
+| 要回答的问题 | 核对依据 |
+|---|---|
+| 希望部署哪个版本 | 受控分支中该目标的 `target.yaml` 和对应快照提交 |
+| 现在实际运行什么 | Argo CD 同步结果、集群工作负载、各副本镜像摘要及实际配置版本。过渡期可能新旧并存 |
+| 出问题能恢复到哪里 | 最近一次完整通过业务验证且仍兼容的快照、制品与配置，核对本次批准的恢复范围和时限 |
+
+例如 A 的期望目标已经写入 A2，只有一个新副本就绪，其余仍是 A1。此时不能登记 A2 成功，也不能从 Git 上一条提交推断恢复版本。暂停后续批次，对账在途动作。若 A1 仍兼容且在有效恢复授权内，只恢复 A，再核验实际状态。目标不明时不得继续发版。
 
 ## 2. 防止一次修改隐式发布全部项目
 
@@ -59,7 +74,7 @@ platform/gitops
 ### 从已批快照到集群
 
 1. 批准前生成不生效的候选提交。受信渲染任务提取所有资源的类型、命名空间、名称和内容，核对新增、变更与删除。资源集合超出登记范围、出现重复归属或目标不唯一时拒绝。业务发布禁止夹带控制器、准入规则和集群级资源。
-2. 审批对象包含候选完整提交、文件树、渲染摘要、原有效版本、项目和环境及目标对象集合。为 Application 指定受控仓库、固定路径与确切提交。若由 ApplicationSet 管理，修改受保护的上游目标映射，禁止直接改子应用。生成器不得观察未批准的候选并自动生成应用。
+2. 审批对象包含候选完整提交、文件树、渲染摘要、原目标与实际运行基线、项目和环境及目标对象集合。为 Application 指定受控仓库、固定路径与确切提交。若由 ApplicationSet 管理，修改受保护的上游目标映射，禁止直接改子应用。生成器不得观察未批准的候选并自动生成应用。
 3. 独立目标更新器按预期旧值有条件地更新获批服务的指针。它只能写允许的映射字段。读回生成后的 Application，再核对应用身份、来源、修订、目标和完整差异。任何意外对象、删除、渲染变化或非申请目标变化都暂停并重新评审。
 4. 受控同步任务只同步 Application 已指向的目标，不接受临时传入的其他修订或局部资源选择。目标集群按授权范围复验。限制可能改变镜像或启动逻辑的准入变更，明确受信注入组件的允许内容。差异不明禁止上线。核验实际容器、配置版本和关键资源，不能只看 Git 状态。
 
