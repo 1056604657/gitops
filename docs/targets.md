@@ -2,7 +2,29 @@
 
 [部署总览](deployment.md) · [手动核对](../manuals/preflight.md) · [同步与恢复](rollout.md)
 
-## 1. 同一仓库内的项目与环境
+## 1. 一个仓库，每个项目一个文件夹
+
+```text
+platform/gitops
+├── projects/
+│   ├── project-a/
+│   │   ├── order-api/
+│   │   │   ├── base/
+│   │   │   ├── stg/cluster-a-stg/
+│   │   │   │   ├── target.yaml
+│   │   │   │   └── snapshots/
+│   │   │   └── prd/cluster-a-prd/
+│   │   │       ├── target.yaml
+│   │   │       └── snapshots/
+│   │   └── frontend-web/
+│   └── project-b/
+│       └── order-api/
+├── clusters/
+├── bootstrap/
+└── platform/
+```
+
+查找时先打开项目，再找服务。只取一个服务时，整个服务目录连同内部相对路径一起保留。
 
 全部项目共用一个私有 GitLab 项目 `platform/gitops`，使用一个受保护的 `main`。以下路径以内部仓库根目录为起点，对应公开交付包未来的 `code/`。示例中的集群 ID 全局唯一，由登记表绑定云、账号、项目和环境。
 
@@ -11,18 +33,18 @@
 | 管理入口 | `bootstrap/cloud-a/stg/` 和 `bootstrap/cloud-a/prd/` | 平台维护者，各自注册控制器、AppProject 和应用生成规则 |
 | 集群登记 | `clusters/cloud-a/cluster-a-stg/` | 平台团队，登记云、环境、所属项目、身份引用与允许的目标 |
 | 平台资源 | `platform/cluster-a-stg/` | 平台团队，管理命名空间、网络策略、配额和准入 |
-| 通用基础 | `apps/project-a/order-api/base/` | 部署模板维护者，定义 Deployment、Service、探针、资源及安全上下文 |
-| STG 当前版本 | `targets/cluster-a-stg/project-a/order-api/` | 登记订单 API 的测试快照路径和完整提交 SHA，STG 任务自动更新 |
-| PRD 当前版本 | `targets/cluster-a-prd/project-a/order-api/` | 仅在复核本项目批准后更新对应生产目标 |
-| 项目 B 当前版本 | `targets/cluster-b-prd/project-b/order-api/` | 服务同名也有独立路径与集群身份 |
-| 版本快照 | `snapshots/project-a/prd/order-api/rel-0042/` | 一份可独立渲染的部署文件。保留历史版本，不覆盖旧目录 |
+| 通用基础 | `projects/project-a/order-api/base/` | 部署模板维护者，定义 Deployment、Service、探针、资源及安全上下文 |
+| STG 当前版本 | `projects/project-a/order-api/stg/cluster-a-stg/target.yaml` | 登记订单 API 的测试快照路径和完整提交 SHA，STG 任务自动更新 |
+| PRD 当前版本 | `projects/project-a/order-api/prd/cluster-a-prd/target.yaml` | 仅在复核本项目批准后更新对应生产目标 |
+| 项目 B 当前版本 | `projects/project-b/order-api/prd/cluster-b-prd/target.yaml` | 服务同名也有独立路径与集群身份 |
+| 版本快照 | `projects/project-a/order-api/prd/cluster-a-prd/snapshots/rel-0042/` | 一份可独立渲染的部署文件。保留历史版本，不覆盖旧目录 |
 
 一个服务在一个集群的一个命名空间由一个 Application 管理。相同服务跨云、跨集群部署时每个目标独立登记、验证和记录。多个应用不得共同管理同一资源。共享资源归平台或明确的单一责任方。
 
-### 同一分支上两种目录有什么区别
+### 每个集群目录的两个入口
 
 - `snapshots/` 存清单。提交候选快照不会发布。先生成并保留候选提交 S，再记录它的完整 SHA。
-- `targets/` 记录每个服务现在要使用哪个快照。ApplicationSet 只从已登记的目标记录生成 Application。只允许固定的项目、环境、服务和来源路径。子应用的 targetRevision 使用 S，path 指向该快照。禁止用共享 main 的最新提交作为所有子应用的版本。
+- `target.yaml` 记录这个服务在该环境和集群要使用的快照。它是控制器的目标索引，不是 Kubernetes 工作负载清单。ApplicationSet 只从已登记的目标记录生成 Application。只允许固定的项目、环境、服务和来源路径。子应用的 targetRevision 使用 S，path 指向该快照。禁止用共享 main 的最新提交作为所有子应用的版本。
 - 例如 A 从快照 A1 切到 A2，先提交 A2 的文件，再单独更新 A 的目标记录。B 的记录仍指向 B1。恢复 A 也只改 A 的记录，禁止对整个仓库执行版本回退。
 
 ## 2. 防止一次修改隐式发布全部项目
