@@ -2,9 +2,9 @@
 
 [看部署方案](docs/deployment.md) · [手动检查](manuals/preflight.md) · [取部署文件](COPY.md) · [返回 CI/CD](https://github.com/1056604657/cicd-1122)
 
-**预研设计 v0.4**　候选方案待试点，部署位置和参数可调整。尚无可部署的 Kubernetes 清单或 Argo CD 配置。公开示例不会接入真实集群。
+**预研设计 v0.5**　候选方案待试点，部署位置和参数可调整。尚无可部署的 Kubernetes 清单或 Argo CD 配置。公开示例不会接入真实集群。
 
-项目之间不互通。STG 自动同步，PRD 只允许受控任务同步已批准的固定快照。[为什么公共模板仍要锁定](docs/deployment.md) · [正常、紧急与特殊发布](https://github.com/1056604657/cicd-1122/blob/main/docs/changes.md)
+**所有项目共用一个 GitOps 仓库**，按集群、项目和服务分别记录当前版本。[看目录和 A、B 项目并发发版示例](docs/targets.md)。项目之间不互通。STG 自动同步，PRD 只允许受控任务同步已批准的固定快照。[为什么公共模板仍要锁定](docs/deployment.md) · [正常、紧急与特殊发布](https://github.com/1056604657/cicd-1122/blob/main/docs/changes.md)
 
 ## 按任务查找
 
