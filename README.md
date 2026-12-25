@@ -1,0 +1,22 @@
+# GitOps 部署
+
+[看部署方案](docs/deployment.md) · [手动检查](manuals/preflight.md) · [取部署文件](COPY.md) · [返回 CI/CD](https://github.com/1056604657/cicd-1122)
+
+**当前进度**　架构评审。尚无可部署的 Kubernetes 清单或 Argo CD 配置。公开示例不会接入真实集群。
+
+## 按任务查找
+
+| 我要做什么 | 从这里开始 |
+|---|---|
+| 判断 Argo CD 集中部署还是分开部署 | [管理范围与隔离](docs/deployment.md) |
+| 手动核对集群、项目和镜像仓库 | [首个项目接入前检查单](manuals/preflight.md) |
+| 取一个服务的完整部署文件 | [部署文件目录与交付状态](COPY.md) |
+| 找 Demo、GitLab 模板和发布审批流程 | [CI/CD 仓库](https://github.com/1056604657/cicd-1122) |
+
+## 目录约定
+
+- `docs/` 只放设计和规范。
+- `manuals/` 只放操作步骤、预期结果与故障处理。
+- `code/` 留给实际部署文件，首批清单交付时创建。手册中的示例路径不作为同步源。
+
+日常查看选 `main`。正式取用请认准取用页列出的已验证版本。不要把仓库根目录直接注册为 Argo CD 的应用路径。
