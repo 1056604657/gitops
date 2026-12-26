@@ -2,9 +2,11 @@
 
 [看部署方案](docs/deployment.md) · [手动检查](manuals/preflight.md) · [取部署文件](COPY.md) · [返回 CI/CD](https://github.com/1056604657/cicd-1122)
 
-**v0.8-lab 首批可运行示例**　[手动操作](manuals/lab.md) · [浏览本版代码](https://github.com/1056604657/gitops/tree/28e110f8eba12ee4efb4e70e4d0eecc4f0696287/code) · [下载与复制](COPY.md)
+**v0.9-lab 隔离试点**　[联调接入](manuals/bridge.md) · [本地演练](manuals/lab.md) · [浏览本版代码](https://github.com/1056604657/gitops/tree/652ab453f9af8eddf6aafbd58851619cb5edd77b/code) · [下载与复制](COPY.md)
 
-包含五个服务的双环境 Kustomize 配置、Argo CD 示例和本地快照工具。未连接云环境。 设计基线为 v0.7。真实 GitLab、扫描服务和集群接入待测，生产通道保持关闭。
+[远端写入与同步适配器](code/tools/delivery.py) · [控制端接入](https://github.com/1056604657/cicd-1122/blob/main/manuals/bridge.md)
+
+包含五个服务的双环境 Kustomize 配置、Argo CD 示例和本地快照工具。未连接云环境。 设计基线为 v0.7。[试点适配器](manuals/bridge.md)默认关闭，真实 GitLab 和集群尚未联调。请勿接入生产。
 
 **所有项目共用一个私有 GitOps 仓库**，按项目、服务、环境和集群分目录。各项目网络保持隔离。STG 自动同步。PRD 由控制任务在获批时段主动同步指定快照。Git 记录期望版本，实际运行版本从集群核对，恢复版本以已验证且仍兼容的快照为准。
 
