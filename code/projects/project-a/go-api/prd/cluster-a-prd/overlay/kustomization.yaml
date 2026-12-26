@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namePrefix: go-api-
+namespace: project-a-prd
+resources:
+  - ../../../base
+replicas:
+  - name: app
+    count: 2
+configMapGenerator:
+  - name: runtime
+    literals:
+      - environment=prd
+      - 'config.json={"environment":"prd"}'

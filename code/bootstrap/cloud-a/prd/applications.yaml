@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: project-a-prd
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions:
+  - missingkey=error
+  generators:
+  - git:
+      repoURL: https://gitlab.example.invalid/platform/gitops.git
+      revision: main
+      files:
+      - path: projects/project-a/*/prd/cluster-a-prd/target.yaml
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+    applicationsSync: create-update
+  template:
+    metadata:
+      name: project-a-prd-{{ index .path.segments 2 }}
+    spec:
+      project: project-a-prd
+      source:
+        repoURL: https://gitlab.example.invalid/platform/gitops.git
+        targetRevision: '{{ .revision }}'
+        path: '{{ .path.path }}/snapshots/{{ .snapshot }}'
+      destination:
+        name: cluster-a-prd
+        namespace: project-a-prd
+      syncPolicy:
+        syncOptions:
+        - FailOnSharedResource=true

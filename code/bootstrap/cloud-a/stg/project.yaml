@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: project-a-stg
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://gitlab.example.invalid/platform/gitops.git
+  destinations:
+  - name: cluster-a-stg
+    namespace: project-a-stg
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
+  - group: ''
+    kind: Service
+  - group: ''
+    kind: ConfigMap
