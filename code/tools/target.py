@@ -20,9 +20,9 @@ def commit_only(root, paths, message):
     return git(root, "rev-parse", "HEAD")
 
 
-def prepare(root, service, env, digest):
+def prepare(root, service, env, digest, registry="registry.example.invalid/project-a"):
     check(not git(root, "status", "--porcelain"), "unclean repository")
-    record = compile_snapshot(root, service, env, digest)
+    record = compile_snapshot(root, service, env, digest, registry)
     path = record["path"]
     files = [path + "/" + f for f in ["kustomization.yaml", "resources.yaml"]]
     if git(root, "status", "--porcelain", "--", path):

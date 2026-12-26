@@ -63,13 +63,15 @@ def validate(data, name, env, image):
     return hashlib.sha256(data).hexdigest()
 
 
-def compile_snapshot(root, name, env, digest):
+def compile_snapshot(
+    root, name, env, digest, registry="registry.example.invalid/project-a"
+):
     check(re.fullmatch(r"[a-z][a-z0-9-]{0,28}[a-z0-9]", name), "name")
     check(env in ("stg", "prd"), "environment")
     check(re.fullmatch("sha256:[a-f0-9]{64}", digest), "digest required")
     target = root / "projects/project-a" / name / env / f"cluster-a-{env}"
     check(target.resolve() == target.absolute(), "symlink")
-    repo = "registry.example.invalid/project-a/" + name
+    repo = registry + "/" + name
     image = repo + "@" + digest
     docs = list(yaml.safe_load_all(build(target / "overlay")))
     (deploy,) = [d for d in docs if d["kind"] == "Deployment"]

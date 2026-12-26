@@ -8,7 +8,15 @@ import subprocess
 from snapshot import check
 
 
-def verify(app, deployment, pods, service, revision, digest):
+def verify(
+    app,
+    deployment,
+    pods,
+    service,
+    revision,
+    digest,
+    registry="registry.example.invalid/project-a",
+):
     status = app["status"]
     sync = status["sync"]
     check(sync["status"] == "Synced" and sync["revision"] == revision, "Argo revision")
@@ -32,7 +40,7 @@ def verify(app, deployment, pods, service, revision, digest):
         ),
         "rollout",
     )
-    image = "registry.example.invalid/project-a/" + service + "@" + digest
+    image = registry + "/" + service + "@" + digest
     template = spec["template"]["spec"]
     check(
         len(template["containers"]) == 1
