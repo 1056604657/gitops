@@ -1,4 +1,6 @@
-# v0.9 隔离联调 · GitOps 与集群
+# v0.10 隔离联调 · GitOps 与集群
+
+先按[百度云内网构建与 Dockerfile 标准](https://github.com/1056604657/cicd-1122/blob/main/manuals/intranet.md)准备镜像和服务。确认 CCE 节点经内网读取项目 PLF 的 CCR，Argo CD 只读内部 GitLab。
 
 [返回首页](../README.md) · [本地渲染](lab.md) · [GitLab 侧安装](https://github.com/1056604657/cicd-1122/blob/main/manuals/bridge.md)
 

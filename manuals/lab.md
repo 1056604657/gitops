@@ -1,4 +1,4 @@
-# v0.9-lab · 手动渲染、生成快照与检查 STG
+# v0.10-lab · 手动渲染、生成快照与检查 STG
 
 [首页](../README.md) · [取固定版本](../COPY.md) · [CI 端演练](https://github.com/1056604657/cicd-1122/blob/main/manuals/lab.md) · [接入条件](preflight.md)
 
@@ -19,7 +19,7 @@ python3 tests/observe_test.py
 
 STG 一副本，PRD 两副本，命名空间和运行时配置不同。这一步会显示未绑定的镜像占位符，不能直接部署。检查 Deployment 的选择器和 Service 相符，ConfigMap 引用包含实际名称哈希。前端运行配置挂载至 Nginx 静态目录的 runtime 子目录。非敏感配置变更会产生新配置名和新 Pod 模板。不要用真实密码填充示例。
 
-带 schema 校验时执行 `python3 tests/check.py --schema`。默认校验 Kubernetes 1.32.0 示例，需能获取 schema 或配置内部镜像。首次验证结果为 10 组、30 个资源通过。另使用 kubeconform 和 [CRD 目录](https://github.com/datreeio/CRDs-catalog)校验了 4 份 Argo CD 资源。上线需换为实际集群及控制器版本的 schema 再测。
+执行 `python3 tests/check.py --schema /opt/schemas/v1.32.0-standalone-strict` 时，只使用本地审核过的 Kubernetes 1.32.0 严格版独立 schema。按资源类型分别命名为 deployment.json、service.json、configmap.json。缺文件或含外部引用会失败。不带 --schema 仅做渲染与快照检查。接入前将脚本和校验文件版本对齐真实集群，并另行离线验证 Argo CD 的 CRD。见[百度云内网构建与 Dockerfile 标准](https://github.com/1056604657/cicd-1122/blob/main/manuals/intranet.md)。
 
 ## 2. 手工增加一个服务
 

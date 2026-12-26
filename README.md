@@ -2,7 +2,7 @@
 
 [看部署方案](docs/deployment.md) · [手动检查](manuals/preflight.md) · [取部署文件](COPY.md) · [返回 CI/CD](https://github.com/1056604657/cicd-1122)
 
-**v0.9-lab 隔离试点**　[联调接入](manuals/bridge.md) · [本地演练](manuals/lab.md) · [浏览本版代码](https://github.com/1056604657/gitops/tree/652ab453f9af8eddf6aafbd58851619cb5edd77b/code) · [下载与复制](COPY.md)
+**v0.10-lab 隔离试点**　[百度云内网构建与 Dockerfile 标准](https://github.com/1056604657/cicd-1122/blob/main/manuals/intranet.md) · [联调接入](manuals/bridge.md) · [本地演练](manuals/lab.md) · [浏览本版代码](https://github.com/1056604657/gitops/tree/0b14d58c8768bd204ae0e7429bf31f1ef932332b/code) · [下载与复制](COPY.md)
 
 [远端写入与同步适配器](code/tools/delivery.py) · [控制端接入](https://github.com/1056604657/cicd-1122/blob/main/manuals/bridge.md)
 
