@@ -5,8 +5,8 @@
 | 目录 | 用途 |
 |---|---|
 | [components/workload](code/components/workload/) | 公共 Deployment 和 Service |
-| [projects/project-a](code/projects/project-a/) | 每个服务一份基础配置，按环境和集群设置差异 |
-| [bootstrap/cloud-a](code/bootstrap/cloud-a/) | STG 和 PRD 各自的 Argo CD 项目、应用生成规则，以及模拟 PRD 的权限示例 |
+| [projects/project-a](code/projects/project-a/) | 示例目录，真实路径为 projects/项目/服务/环境/集群 |
+| [bootstrap/cloud-a](code/bootstrap/cloud-a/) | 仅演示 go-api，其他服务由 [init.py](code/tools/init.py) 按登记配置生成 Argo CD 和权限文件 |
 | [tools](code/tools/) 和 [tests](code/tests/) | 生成快照、切换目标、检查部署结果及本地测试 |
 
 在仓库根目录预览一个服务，不连接集群。
