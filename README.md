@@ -1,16 +1,18 @@
-# Kubernetes 部署试点
+# Kubernetes 部署代码
 
-**一个共享的 GitOps 仓库，按项目、服务、环境和集群分目录。** 内部 GitLab 负责审批，这里保存待部署版本和配置。日常申请和审批都在 GitLab 完成，项目经理无需操作集群。
+这里存放 Kustomize 配置、Argo CD 配置及配套工具。**所有方案、发版规范和手动配置步骤都在 [cicd-1122](https://github.com/1056604657/cicd-1122) 维护。** [查看搭建与操作](https://github.com/1056604657/cicd-1122/blob/main/COPY.md)
 
-| 场景 | 哪些内容会生效 |
+| 目录 | 用途 |
 |---|---|
-| 供应商发测试 | 检查通过后，平台更新该服务的 STG 目标，Argo CD 自动同步。 |
-| 项目经理审批前 | 平台生成独立的 PRD 快照供审核。当前生产指针不动。 |
-| 批准后 | 平台核对目标、基线和签名，只更新获批服务的指针，显式同步并检查实际副本。 |
-| 发布失败 | 停止后续写入，先核实哪些资源已经变更。按授权恢复该服务，禁止回退整个共享仓库。 |
+| [components/workload](code/components/workload/) | 公共 Deployment 和 Service |
+| [projects/project-a](code/projects/project-a/) | 每个服务一份基础配置，按环境和集群设置差异 |
+| [bootstrap/cloud-a](code/bootstrap/cloud-a/) | STG 和 PRD 各自的 Argo CD 项目、应用生成规则，以及模拟 PRD 的权限示例 |
+| [tools](code/tools/) 和 [tests](code/tests/) | 生成快照、切换目标、检查部署结果及本地测试 |
 
-**隔离边界**　目录本身无法限制写权限。运维独占写入身份，每次检查整笔差异。各目标集群独立授权，公共模板变更须重新生成并审批目标快照。
+在仓库根目录预览一个服务，不连接集群。
 
-**当前进度**　v0.11-lab 限一个项目的一个服务。仅用于隔离演练，尚未验证真实集群准入和故障恢复。
+```bash
+kustomize build code/projects/project-a/go-api/stg/cluster-a-stg/overlay
+```
 
-[部署操作与代码下载](COPY.md)　·　[试点提案与分工](https://github.com/1056604657/cicd-1122)
+结果含占位镜像，不能直接部署。发布控制器将镜像摘要写入固定快照，Argo CD 按各服务的 `target.yaml` 选取快照。请勿将整个仓库或 `bootstrap/` 递归应用到集群。
