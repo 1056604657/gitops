@@ -8,6 +8,7 @@ import urllib.request
 from pathlib import Path
 
 from observe import verify
+from registration import NAME, verify_registration
 from snapshot import build, check, validate
 from target import activate, git, prepare
 
@@ -226,6 +227,20 @@ class Delivery:
             == self.head,
             "remote changed before confirmation",
         )
+
+    def admission_ready(self):
+        raw = cmd(
+            "kubectl",
+            "--context",
+            self.c["contexts"]["prd"],
+            "get",
+            "validatingwebhookconfiguration.admissionregistration.k8s.io",
+            NAME,
+            "-o",
+            "json",
+            timeout=12,
+        )
+        verify_registration(json.loads(raw), self.c)
 
     def sync(self, record, guard):
         check(record["environment"] == "prd", "explicit PRD sync only")
