@@ -2,26 +2,28 @@
 
 [首页](README.md) · [部署方案](docs/deployment.md) · [手动检查](manuals/preflight.md) · [取 CI 模板与 Demo](https://github.com/1056604657/cicd-1122/blob/main/COPY.md)
 
-**v0.10-lab**　[百度云内网构建与 Dockerfile 标准](https://github.com/1056604657/cicd-1122/blob/main/manuals/intranet.md) · [手动操作与验证边界](manuals/lab.md) · [固定版本目录](https://github.com/1056604657/gitops/tree/0b14d58c8768bd204ae0e7429bf31f1ef932332b/code) · [下载完整版本 ZIP](https://github.com/1056604657/gitops/archive/0b14d58c8768bd204ae0e7429bf31f1ef932332b.zip)
+**v0.11-lab**　[生产准入试点](manuals/admission.md) · [百度云内网构建与 Dockerfile 标准](https://github.com/1056604657/cicd-1122/blob/main/manuals/intranet.md) · [手动操作与验证边界](manuals/lab.md) · [固定版本目录](https://github.com/1056604657/gitops/tree/957919639bd2004a384b69cb0c76705c40453260/code) · [下载完整版本 ZIP](https://github.com/1056604657/gitops/archive/957919639bd2004a384b69cb0c76705c40453260.zip)
 
-[v0.10 手动联调与权限](manuals/bridge.md)
+[v0.11 手动联调与权限](manuals/bridge.md)
+
+**新增准入依赖**　请同时更新两库的控制端、集群工具及配置，不能混用 v0.10。先读[准入手册](manuals/admission.md)，不得将 bootstrap 下的权限资源批量导入。
 
 只取 ZIP 的 `code/` 下所需内容。文档请读 main，代码请按下表配套下载。演练不接生产。
 
 | 仓库 | 配套代码提交 |
 |---|---|
-| CI/CD | [99edd6c6d8](https://github.com/1056604657/cicd-1122/tree/99edd6c6d8b4f03bf4cb8b2615fd5975fb4062a2/code) |
-| GitOps | [0b14d58c87](https://github.com/1056604657/gitops/tree/0b14d58c8768bd204ae0e7429bf31f1ef932332b/code) |
+| CI/CD | [c91caf425a](https://github.com/1056604657/cicd-1122/tree/c91caf425ab5ccf4edf6588f35de43c7fd605039/code) |
+| GitOps | [957919639b](https://github.com/1056604657/gitops/tree/957919639bd2004a384b69cb0c76705c40453260/code) |
 
 | 要取什么 | 本版位置 |
 |---|---|
-| 管理实例和应用生成规则 | [code/bootstrap/](https://github.com/1056604657/gitops/tree/0b14d58c8768bd204ae0e7429bf31f1ef932332b/code/bootstrap) |
+| 管理实例和应用生成规则 | [code/bootstrap/](https://github.com/1056604657/gitops/tree/957919639bd2004a384b69cb0c76705c40453260/code/bootstrap) |
 | 集群映射与平台资源 | 由内部平台单独管理，本版不含真实注册和权限 |
 | 服务共用基础清单 | `code/projects/<项目>/<服务>/base/` |
 | STG 环境差异示例 | `code/projects/<项目>/<服务>/stg/<集群>/overlay/` |
 | 期望目标与版本引用（内部生成） | `code/projects/<项目>/<服务>/<环境>/<集群>/target.yaml` |
 | 可独立渲染的版本快照（内部生成） | `code/projects/<项目>/<服务>/<环境>/<集群>/snapshots/<版本>/` |
-| 本版必需的共用组件 | [code/components/](https://github.com/1056604657/gitops/tree/0b14d58c8768bd204ae0e7429bf31f1ef932332b/code/components) |
+| 本版必需的共用组件 | [code/components/](https://github.com/1056604657/gitops/tree/957919639bd2004a384b69cb0c76705c40453260/code/components) |
 
 [五个服务](code/projects/project-a/) · [工具](code/tools/) · [测试](code/tests/)
 

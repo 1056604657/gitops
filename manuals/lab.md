@@ -1,4 +1,4 @@
-# v0.10-lab · 手动渲染、生成快照与检查 STG
+# v0.11-lab · 手动渲染、生成快照与检查 STG
 
 [首页](../README.md) · [取固定版本](../COPY.md) · [CI 端演练](https://github.com/1056604657/cicd-1122/blob/main/manuals/lab.md) · [接入条件](preflight.md)
 
