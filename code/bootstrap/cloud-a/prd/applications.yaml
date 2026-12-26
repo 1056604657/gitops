@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: project-a-prd
+  name: project-a-prd-go-api
   namespace: argocd
 spec:
   goTemplate: true
@@ -12,19 +12,19 @@ spec:
       repoURL: https://gitlab.example.invalid/platform/gitops.git
       revision: main
       files:
-      - path: projects/project-a/*/prd/cluster-a-prd/target.yaml
+      - path: projects/project-a/go-api/prd/cluster-a-prd/target.yaml
   syncPolicy:
     preserveResourcesOnDeletion: true
     applicationsSync: create-update
   template:
     metadata:
-      name: project-a-prd-{{ index .path.segments 2 }}
+      name: project-a-prd-go-api
     spec:
-      project: project-a-prd
+      project: project-a-prd-go-api
       source:
         repoURL: https://gitlab.example.invalid/platform/gitops.git
-        targetRevision: '{{ .revision }}'
-        path: '{{ .path.path }}/snapshots/{{ .snapshot }}'
+        targetRevision: '{{ if not (regexMatch "^[0-9a-f]{40}$" .revision) }}{{ fail "invalid revision" }}{{ end }}{{ .revision }}'
+        path: projects/project-a/go-api/prd/cluster-a-prd/snapshots/{{ if not (regexMatch "^[0-9a-f]{64}$" .snapshot) }}{{ fail "invalid snapshot" }}{{ end }}{{ .snapshot }}
       destination:
         name: cluster-a-prd
         namespace: project-a-prd

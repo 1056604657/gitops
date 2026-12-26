@@ -33,6 +33,11 @@ class Registration(unittest.TestCase):
             capture_output=True,
         ).stdout
         c = dict(
+            project="project-a",
+            service="go-api",
+            clusters={"stg": "cluster-a-stg", "prd": "cluster-a-prd"},
+            namespaces={"stg": "project-a-stg", "prd": "project-a-prd"},
+            argo_prd_user="system:serviceaccount:argocd:project-a-prd-sync",
             admission_url="https://gate.lab.test/validate",
             admission_ca_sha256=hashlib.sha256(ca).hexdigest(),
         )
@@ -63,9 +68,10 @@ class Registration(unittest.TestCase):
 
     def test_rbac(self):
         from pathlib import Path
+
         import yaml
 
-        sa, role, binding, reader, inspect = yaml.safe_load_all(
+        sa, role, binding, reader, inspect, viewer, readonly, link = yaml.safe_load_all(
             Path("bootstrap/cloud-a/admission/rbac.yaml").read_text()
         )
         self.assertFalse(sa["automountServiceAccountToken"])
@@ -82,6 +88,11 @@ class Registration(unittest.TestCase):
         self.assertEqual(reader["rules"][0]["verbs"], ["get"])
         self.assertEqual(reader["rules"][0]["resourceNames"], ["project-a-prd-gate"])
         self.assertEqual(inspect["roleRef"]["name"], reader["metadata"]["name"])
+        self.assertEqual(viewer["metadata"]["name"], inspect["subjects"][0]["name"])
+        self.assertEqual(link["subjects"], inspect["subjects"])
+        self.assertTrue(
+            all(set(r["verbs"]) == {"get", "list", "watch"} for r in readonly["rules"])
+        )
 
 
 if __name__ == "__main__":

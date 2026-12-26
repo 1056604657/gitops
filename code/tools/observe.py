@@ -1,11 +1,11 @@
-"""Read-only post-sync checks for the single-platform, one-container STG lab."""
+"""Read-only post-sync checks for the registered single-platform, one-container service."""
 
 import argparse
-import json
 import re
 import subprocess
+from pathlib import Path
 
-from snapshot import check
+from scope import check, routes, strict_json
 
 
 def verify(
@@ -21,6 +21,11 @@ def verify(
     sync = status["sync"]
     check(sync["status"] == "Synced" and sync["revision"] == revision, "Argo revision")
     check(status["health"]["status"] == "Healthy", "Argo health")
+    check(
+        not app.get("operation")
+        and status.get("operationState", {}).get("phase", "Succeeded") == "Succeeded",
+        "pending or failed synchronization",
+    )
     spec, progress = deployment["spec"], deployment["status"]
     check(
         progress["observedGeneration"] == deployment["metadata"]["generation"],
@@ -48,6 +53,11 @@ def verify(
         "desired image",
     )
     check(len(pods["items"]) == desired, "pod count")
+    check(
+        not deployment["metadata"].get("deletionTimestamp")
+        and not template.get("initContainers"),
+        "unexpected deployment",
+    )
     for pod in pods["items"]:
         check(not pod["metadata"].get("deletionTimestamp"), "terminating pod")
         check(
@@ -57,25 +67,34 @@ def verify(
             ),
             "pod image",
         )
+        check(
+            not pod["spec"].get("initContainers")
+            and not pod["spec"].get("ephemeralContainers"),
+            "unexpected runtime container",
+        )
         (container,) = pod["status"]["containerStatuses"]
         check(
             container["ready"] and container["imageID"].endswith("@" + digest),
             "running digest",
         )
-    return "STG rollout matches this single-platform manifest"
+    return "Rollout matches this single-platform manifest"
 
 
 def main():
     parser = argparse.ArgumentParser()
-    for name in ("argo_context", "stg_context", "service", "revision", "digest"):
-        parser.add_argument(name)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("environment", choices=("stg", "prd"))
+    parser.add_argument("revision")
+    parser.add_argument("digest")
     args = parser.parse_args()
-    check(re.fullmatch("[a-z][a-z0-9-]{0,28}[a-z0-9]", args.service), "service")
+    config = strict_json(args.config.read_text())
+    route = routes(config)[args.environment]
+    context = config["contexts"][args.environment]
     check(re.fullmatch("[0-9a-f]{40}", args.revision), "revision")
     check(re.fullmatch("sha256:[0-9a-f]{64}", args.digest), "digest")
 
     def get(context, namespace, *resource):
-        return json.loads(
+        return strict_json(
             subprocess.check_output(
                 [
                     "kubectl",
@@ -93,22 +112,30 @@ def main():
         )
 
     app = get(
-        args.argo_context,
+        config["management"][args.environment],
         "argocd",
         "applications.argoproj.io",
-        "project-a-stg-" + args.service,
+        route.application,
     )
-    deployment = get(
-        args.stg_context, "project-a-stg", "deployment", args.service + "-app"
-    )
+    deployment = get(context, route.namespace, "deployment", route.service + "-app")
     pods = get(
-        args.stg_context,
-        "project-a-stg",
+        context,
+        route.namespace,
         "pods",
         "-l",
-        "app.kubernetes.io/name=" + args.service,
+        "app.kubernetes.io/name=" + route.service,
     )
-    print(verify(app, deployment, pods, args.service, args.revision, args.digest))
+    print(
+        verify(
+            app,
+            deployment,
+            pods,
+            route.service,
+            args.revision,
+            args.digest,
+            config["registry"],
+        )
+    )
 
 
 if __name__ == "__main__":

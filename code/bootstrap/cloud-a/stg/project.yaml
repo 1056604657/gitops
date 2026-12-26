@@ -1,7 +1,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
-  name: project-a-stg
+  name: project-a-stg-go-api
   namespace: argocd
 spec:
   sourceRepos:

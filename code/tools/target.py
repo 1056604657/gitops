@@ -3,13 +3,15 @@
 import json
 import re
 import subprocess
-from pathlib import Path
 
+from scope import resolve, strict_json
 from snapshot import build, check, compile_snapshot, validate
 
 
 def git(root, *args):
-    return subprocess.check_output(["git", "-C", root, *args], text=True).strip()
+    return subprocess.check_output(
+        ["git", "-C", root, *args], text=True, timeout=90
+    ).strip()
 
 
 def commit_only(root, paths, message):
@@ -20,9 +22,16 @@ def commit_only(root, paths, message):
     return git(root, "rev-parse", "HEAD")
 
 
-def prepare(root, service, env, digest, registry="registry.example.invalid/project-a"):
+def prepare(
+    root,
+    service,
+    env,
+    digest,
+    registry="registry.example.invalid/project-a",
+    route=None,
+):
     check(not git(root, "status", "--porcelain"), "unclean repository")
-    record = compile_snapshot(root, service, env, digest, registry)
+    record = compile_snapshot(root, service, env, digest, registry, route)
     path = record["path"]
     files = [path + "/" + f for f in ["kustomization.yaml", "resources.yaml"]]
     if git(root, "status", "--porcelain", "--", path):
@@ -32,30 +41,27 @@ def prepare(root, service, env, digest, registry="registry.example.invalid/proje
     return record
 
 
-def activate(root, record, previous):
+def activate(root, record, previous, route=None):
     check(not git(root, "status", "--porcelain"), "unclean repository")
     env, name = record["environment"], record["service"]
     key, rev = record["snapshot"], record["revision"]
-    check(
-        env in ("stg", "prd") and re.fullmatch("[a-z][a-z0-9-]{0,28}[a-z0-9]", name),
-        "scope",
-    )
+    route = resolve(route, name, env)
     check(
         re.fullmatch("[0-9a-f]{64}", key) and re.fullmatch("[0-9a-f]{40}", rev),
         "format",
     )
-    base = Path("projects/project-a") / name / env / ("cluster-a-" + env)
+    base = route.base
     path = str(base / "snapshots" / key)
     check(record["path"] == path and (root / path).resolve() == root / path, "path")
     git(root, "merge-base", "--is-ancestor", rev, "HEAD")
     git(root, "diff", "--exit-code", rev, "HEAD", "--", path)
     check(
-        validate(build(root / path), name, env, record["image"]) == key,
+        validate(build(root / path), name, env, record["image"], route) == key,
         "snapshot drift",
     )
     pointer = root / base / "target.yaml"
     check(not pointer.is_symlink(), "symlink")
-    actual = json.loads(pointer.read_text()) if pointer.exists() else None
+    actual = strict_json(pointer.read_text()) if pointer.exists() else None
     check(previous == actual, "stale target")
     change = {"revision": rev, "snapshot": key}
     check(change != previous, "duplicate change")

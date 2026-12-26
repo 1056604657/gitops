@@ -1,4 +1,4 @@
-"""Generate or compare the exact VWC for a dedicated project-a PRD lab (K8s 1.30+)."""
+"""Generate or compare the exact VWC for the registered PRD namespace (K8s 1.30+)."""
 
 import argparse
 import base64
@@ -8,13 +8,13 @@ import re
 import ssl
 from pathlib import Path
 
-from snapshot import check
-
-NAME = "project-a-prd-gate"
-NS = "project-a-prd"
+from scope import check, demo, routes, strict_json
 
 
-def registration(url, ca):
+def registration(url, ca, route=None):
+    if route is None:
+        route = demo("go-api", "prd")
+    check(route.env == "prd", "PRD gate only")
     check(
         re.fullmatch(r"https://[a-z0-9][a-z0-9.-]+(:[0-9]{1,5})?/validate", url),
         "internal HTTPS gateway required",
@@ -69,14 +69,16 @@ def registration(url, ca):
         ),
     ]
     webhook = dict(
-        name="gate.project-a.delivery.internal",
+        name="gate." + route.namespace + ".delivery.internal",
         admissionReviewVersions=["v1"],
         sideEffects="None",
         failurePolicy="Fail",
         matchPolicy="Equivalent",
         timeoutSeconds=20,
         clientConfig=dict(url=url, caBundle=base64.b64encode(ca).decode()),
-        namespaceSelector={"matchLabels": {"kubernetes.io/metadata.name": NS}},
+        namespaceSelector={
+            "matchLabels": {"kubernetes.io/metadata.name": route.namespace}
+        },
         objectSelector={},
         matchConditions=[dict(name=k, expression=v) for k, v in conditions],
         rules=[
@@ -108,7 +110,7 @@ def registration(url, ca):
     return dict(
         apiVersion="admissionregistration.k8s.io/v1",
         kind="ValidatingWebhookConfiguration",
-        metadata={"name": NAME},
+        metadata={"name": route.gate},
         webhooks=[webhook],
     )
 
@@ -119,9 +121,10 @@ def verify_registration(obj, config):
         hashlib.sha256(ca).hexdigest() == config["admission_ca_sha256"],
         "untrusted webhook CA",
     )
-    expected = registration(config["admission_url"], ca)
+    route = routes(config)["prd"]
+    expected = registration(config["admission_url"], ca, route)
     check(
-        obj["metadata"]["name"] == NAME
+        obj["metadata"]["name"] == route.gate
         and not obj["metadata"].get("deletionTimestamp"),
         "missing or terminating gate",
     )
@@ -131,7 +134,17 @@ def verify_registration(obj, config):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--url", required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--url", help="offline example project only")
+    group.add_argument("--config", type=Path, help="trusted service.json")
     parser.add_argument("--ca", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(registration(args.url, args.ca.read_bytes()), indent=2))
+    cfg = strict_json(args.config.read_text()) if args.config else None
+    if args.config:
+        result = registration(
+            cfg["admission_url"], args.ca.read_bytes(), routes(cfg)["prd"]
+        )
+        verify_registration(result, cfg)
+    else:
+        result = registration(args.url, args.ca.read_bytes())
+    print(json.dumps(result, indent=2))
