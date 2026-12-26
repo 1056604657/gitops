@@ -1,18 +1,15 @@
 # Kubernetes 部署代码
 
-这里存放 Kustomize 配置、Argo CD 配置及配套工具。**所有方案、发版规范和手动配置步骤都在 [cicd-1122](https://github.com/1056604657/cicd-1122) 维护。** [查看搭建与操作](https://github.com/1056604657/cicd-1122/blob/main/COPY.md)
+这里存放 Kustomize 配置、Argo CD 配置和部署工具。项目经理请从 [CI/CD 与发版管理首页](https://github.com/1056604657/cicd-1122#readme) 开始。两仓的详细说明统一在 CI/CD 仓库维护。
 
-| 目录 | 用途 |
+| 在找什么 | 对应代码 |
 |---|---|
-| [components/workload](code/components/workload/) | 公共 Deployment 和 Service |
-| [projects/project-a](code/projects/project-a/) | 示例目录，真实路径为 projects/项目/服务/环境/集群 |
-| [bootstrap/cloud-a](code/bootstrap/cloud-a/) | 仅演示 go-api，其他服务由 [init.py](code/tools/init.py) 按登记配置生成 Argo CD 和权限文件 |
-| [tools](code/tools/) 和 [tests](code/tests/) | 生成快照、切换目标、检查部署结果及本地测试 |
+| 所有服务复用的运行规则和访问入口 | [components/workload](code/components/workload/) |
+| 一个服务的基础配置和两套环境差异 | [projects/project-a/go-api](code/projects/project-a/go-api/) |
+| Argo CD 如何选择项目、集群及清单 | [bootstrap/cloud-a](code/bootstrap/cloud-a/) 中的 go-api 示例 |
+| 按服务生成目录、部署快照和授权配置 | [tools](code/tools/) |
+| 离线渲染与跨项目隔离检查 | [tests](code/tests/) |
 
-在仓库根目录预览一个服务，不连接集群。
+**按任务查阅**　[预览两套环境](https://github.com/1056604657/cicd-1122/blob/main/docs/05-lab.md) · [接入新服务](https://github.com/1056604657/cicd-1122/blob/main/docs/06-setup.md#接入集群) · [核对发版结果](https://github.com/1056604657/cicd-1122/blob/main/docs/07-operations.md)
 
-```bash
-kustomize build code/projects/project-a/go-api/stg/cluster-a-stg/overlay
-```
-
-结果含占位镜像，不能直接部署。发布控制器将镜像摘要写入固定快照，Argo CD 按各服务的 `target.yaml` 选取快照。请勿将整个仓库或 `bootstrap/` 递归应用到集群。
+示例清单含占位镜像。不要整库应用到集群。隔离试点中，Argo CD 只跟踪已登记服务的 `target.yaml` 所选快照。
