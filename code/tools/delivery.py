@@ -1,16 +1,74 @@
 """Scope each delivery worker to one registered service in a shared GitOps repository."""
 
+import copy
+import ipaddress
+import json
 import re
 import subprocess
 import time
 import urllib.request
 from pathlib import Path
 
+import yaml
 from observe import verify
 from registration import verify_registration
 from scope import routes, strict_json
 from snapshot import build, check, validate
 from target import activate, git, prepare
+
+
+def _release_spec(resource):
+    """Canonicalize only API defaults for these two managed resource kinds."""
+    spec = copy.deepcopy(resource["spec"])
+
+    def drop(mapping, **defaults):
+        for name, value in defaults.items():
+            if type(mapping.get(name)) is type(value) and mapping.get(name) == value:
+                mapping.pop(name, None)
+
+    if resource["kind"] == "Deployment":
+        drop(spec["strategy"], type="RollingUpdate")
+        template = spec["template"]
+        drop(template["metadata"], creationTimestamp=None)
+        pod = template["spec"]
+        drop(
+            pod,
+            restartPolicy="Always",
+            dnsPolicy="ClusterFirst",
+            schedulerName="default-scheduler",
+        )
+        for volume in pod["volumes"]:
+            if "configMap" in volume:
+                drop(volume["configMap"], defaultMode=420)
+        check(len(pod["containers"]) == 1, "rollback container count")
+        app = pod["containers"][0]
+        drop(
+            app,
+            terminationMessagePath="/dev/termination-log",
+            terminationMessagePolicy="File",
+        )
+        for name in ("startupProbe", "livenessProbe", "readinessProbe"):
+            drop(app[name]["httpGet"], scheme="HTTP")
+            drop(app[name], successThreshold=1, failureThreshold=3, timeoutSeconds=1)
+        ports = app["ports"]
+    else:
+        drop(
+            spec,
+            sessionAffinity="None",
+            internalTrafficPolicy="Cluster",
+            ipFamilyPolicy="SingleStack",
+        )
+        if "clusterIP" in spec:
+            ip = spec.pop("clusterIP")
+            drop(
+                spec,
+                clusterIPs=[ip],
+                ipFamilies=["IPv" + str(ipaddress.ip_address(ip).version)],
+            )
+        ports = spec["ports"]
+    for port in ports:
+        drop(port, protocol="TCP")
+    return json.dumps(spec, sort_keys=True)
 
 
 def cmd(*args, timeout=45):
@@ -235,6 +293,124 @@ class Delivery:
         self.confirm(record)
         return record
 
+    def _rollback_live(self, failed, baseline, manifests):
+        # An interrupted rollout can have a mix of either approved version.
+        # It cannot have a third version or another Argo operation in flight.
+        route = self.routes["prd"]
+        app = self.app("prd")
+        check(app is not None, "missing PRD application")
+        self.mapping(app, failed)
+        self._idle(app)
+        revisions = {failed["revision"], baseline["revision"]}
+        status = app["status"]
+        check(status["sync"]["revision"] in revisions, "unrelated sync revision")
+        result = status.get("operationState", {}).get("syncResult", {})
+        if result.get("revision"):
+            check(result["revision"] in revisions, "unrelated operation result")
+
+        for kind, suffix in (("Deployment", "-app"), ("Service", "-http")):
+            name = self.service + suffix
+            live = self.read("prd", False, kind.lower(), name)
+            check(
+                live
+                and live["kind"] == kind
+                and live["metadata"]["namespace"] == route.namespace
+                and live["metadata"]["name"] == name
+                and not live["metadata"].get("deletionTimestamp"),
+                "rollback workload identity",
+            )
+            check(_release_spec(live) in manifests[kind], "unrelated live resource")
+
+        for pod in self.pods("prd")["items"]:
+            spec = pod["spec"]
+            check(
+                pod["metadata"]["namespace"] == route.namespace
+                and len(spec["containers"]) == 1
+                and not spec.get("ephemeralContainers")
+                and not spec.get("initContainers"),
+                "unexpected rollback pod",
+            )
+            container = spec["containers"][0]
+            image = container["image"]
+            check(
+                image in {failed["image"], baseline["image"]}
+                and not any(k in container for k in ("command", "args", "lifecycle")),
+                "unrelated pod",
+            )
+            # A container that has never started can lack an imageID.
+            for item in pod.get("status", {}).get("containerStatuses", []):
+                if item.get("imageID"):
+                    check(
+                        item["imageID"].endswith("@" + image.split("@")[1]),
+                        "unexpected running digest",
+                    )
+
+    @staticmethod
+    def _idle(app):
+        state = app.get("status", {}).get("operationState")
+        check(
+            not app.get("operation")
+            and (
+                state is None or state.get("phase") in ("Failed", "Error", "Succeeded")
+            ),
+            "pending sync",
+        )
+
+    def rollback_ready(self, failed, baseline, pointer_commit):
+        """Check the last PRD pointer transition and the live service before rollback."""
+        check(
+            baseline
+            and failed
+            and baseline["environment"] == failed["environment"] == "prd"
+            and failed["snapshot"] != baseline["snapshot"]
+            and isinstance(pointer_commit, str)
+            and re.fullmatch("[0-9a-f]{40}", pointer_commit),
+            "invalid rollback target",
+        )
+        path = str(self.base("prd") / "target.yaml")
+        check(
+            git(self.root, "rev-parse", "HEAD") == self.head
+            and git(self.root, "rev-list", "--full-history", "-1", "HEAD", "--", path)
+            == pointer_commit
+            and self.pointer("prd") == {k: failed[k] for k in ("revision", "snapshot")},
+            "stale rollback request",
+        )
+        # The only allowed destination is the direct pre-release target. Matching
+        # just the current digest is insufficient after a later switch and revert.
+        check(
+            len(git(self.root, "rev-list", "-1", "--parents", pointer_commit).split())
+            == 2
+            and strict_json(git(self.root, "show", pointer_commit + "^:" + path))
+            == {k: baseline[k] for k in ("revision", "snapshot")},
+            "baseline was not previous PRD target",
+        )
+        manifests = {"Deployment": set(), "Service": set()}
+        for record in (baseline, failed):
+            for resource in yaml.safe_load_all(self.manifest(record)):
+                kind = resource["kind"]
+                if kind in manifests:
+                    manifests[kind].add(_release_spec(resource))
+
+        self._rollback_live(failed, baseline, manifests)
+        self.unchanged()
+        return manifests
+
+    def rollback(self, failed, baseline, pointer_commit, guard):
+        """Only switch target.yaml. The controller separately authorizes sync."""
+        manifests = self.rollback_ready(failed, baseline, pointer_commit)
+
+        def recheck():
+            check(
+                git(self.root, "diff", "--name-only", self.head, "HEAD")
+                == str(self.base("prd") / "target.yaml"),
+                "rollback changed extra files",
+            )
+            self._rollback_live(failed, baseline, manifests)
+            guard()
+
+        previous = {k: failed[k] for k in ("revision", "snapshot")}
+        self.push(baseline, previous, recheck)
+
     def confirm(self, record, sha=None):
         env = record["environment"]
         app = self.app(env)
@@ -346,7 +522,7 @@ class Delivery:
             app = self.app("prd")
             if app and app["spec"]["source"]["targetRevision"] == record["revision"]:
                 self.mapping(app, record)
-                check(not app.get("operation"), "pending sync")
+                self._idle(app)
                 self.unchanged()
                 guard()
                 # No override, arbitrary revision or prune flag.

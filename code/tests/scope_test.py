@@ -166,6 +166,137 @@ class Scope(unittest.TestCase):
         git(second.root, "push", "-q", "origin", "main")
         self.assertRaises(ValueError, first.stable_target, record)
 
+    def rollback_fixture(self):
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "config", "user.name", "test")
+        git(self.root, "config", "user.email", "test@example.invalid")
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "initial inputs")
+        remote = self.base / "remote.git"
+        git(self.root, "clone", "--bare", "-q", str(self.root), str(remote))
+        d = Delivery({**self.c, "gitops": str(remote)}, self.base / "rollback")
+        before = d.prepare("prd", DIGEST)
+        d.push(before, None, lambda: None)
+        failed = d.prepare("prd", "sha256:" + "e" * 64)
+        d.push(failed, d.pointer("prd"), lambda: None)
+        app = applications(self.r, str(remote))["spec"]["template"]
+        app["metadata"]["namespace"] = "argocd"
+        app["spec"]["source"].update(
+            path=failed["path"], targetRevision=failed["revision"]
+        )
+        app["status"] = {
+            "operationState": {"phase": "Failed"},
+            "sync": {"revision": failed["revision"], "status": "OutOfSync"},
+        }
+        objects = {
+            obj["kind"].lower(): obj for obj in yaml.safe_load_all(d.manifest(failed))
+        }
+        pods = []
+        for record in (before, failed):
+            deploy = next(
+                obj
+                for obj in yaml.safe_load_all(d.manifest(record))
+                if obj["kind"] == "Deployment"
+            )
+            pod = deploy["spec"]["template"]
+            pod["metadata"]["namespace"] = self.r.namespace
+            pod["status"] = {
+                "containerStatuses": [
+                    {"imageID": record["image"], "ready": record == before}
+                ]
+            }
+            pods.append(pod)
+        d.read = lambda env, management, kind, name: objects[kind]
+        d.app = lambda env: app
+        d.pods = lambda env: {"items": pods}
+        return remote, d, failed, before, app, objects, pods
+
+    def test_rollback_changes_only_the_failed_pointer(self):
+        remote, d, failed, before, app, objects, _ = self.rollback_fixture()
+        pointer_commit = d.head
+        # A change outside the frozen snapshots must not be re-rendered.
+        overlay = d.root / self.r.base / "overlay/kustomization.yaml"
+        overlay.write_text("invalid: []\n")
+        git(d.root, "commit", "-qam", "next release inputs")
+        git(d.root, "push", "-q", "origin", "main")
+        d.head = git(d.root, "rev-parse", "HEAD")
+        previous = d.head
+        objects["service"]["spec"].update(
+            clusterIP="10.0.0.1",
+            clusterIPs=["10.0.0.1"],
+            ipFamilies=["IPv4"],
+            sessionAffinity="None",
+        )
+        objects["deployment"]["spec"]["template"]["spec"].update(restartPolicy="Always")
+        calls = []
+        d.rollback(failed, before, pointer_commit, lambda: calls.append("authorized"))
+        self.assertEqual(calls, ["authorized"])
+        self.assertEqual(d.head, git(remote, "rev-parse", "main"))
+        self.assertEqual(
+            git(remote, "diff", "--name-only", previous, "main"),
+            str(self.r.base / "target.yaml"),
+        )
+        self.assertEqual(
+            d.pointer("prd"), {k: before[k] for k in ("snapshot", "revision")}
+        )
+        self.assertRaises(ValueError, d.rollback_ready, failed, before, pointer_commit)
+        self.assertFalse(app.get("operation"))
+
+    def test_rollback_requires_matching_release_and_quiet_argo(self):
+        _, d, failed, before, app, objects, pods = self.rollback_fixture()
+        for candidate in (
+            None,
+            failed,
+            {**before, "environment": "stg"},
+            {**before, "path": failed["path"]},
+            {**before, "image": failed["image"]},
+            {**before, "revision": failed["revision"]},
+        ):
+            self.assertRaises(ValueError, d.rollback_ready, failed, candidate, d.head)
+        self.assertRaises(
+            ValueError, d.rollback_ready, failed, before, failed["revision"]
+        )
+        template = objects["deployment"]["spec"]["template"]["spec"]
+        for field, key, value in [
+            (app, "operation", {"sync": {}}),
+            (app["status"], "operationState", {"phase": "Running"}),
+            (app["status"]["sync"], "revision", "a" * 40),
+            (app["spec"]["destination"], "namespace", "unrelated"),
+            (objects["service"]["spec"], "type", "NodePort"),
+            (template["containers"][0], "command", ["other"]),
+            (pods[0]["status"]["containerStatuses"][0], "imageID", failed["image"]),
+            (pods[0]["spec"]["containers"][0], "image", "unrelated"),
+        ]:
+            with self.subTest(key=key):
+                saved = field.copy()
+                field[key] = value
+                self.assertRaises(ValueError, d.rollback_ready, failed, before, d.head)
+                field.clear()
+                field.update(saved)
+        d.rollback_ready(failed, before, d.head)
+
+    def test_rollback_rejects_intervening_pointer_changes(self):
+        _, d, failed, before, *_ = self.rollback_fixture()
+        original = d.head
+        d.push(before, d.pointer("prd"), lambda: None)
+        d.push(failed, d.pointer("prd"), lambda: None)
+        self.assertRaisesRegex(
+            ValueError, "stale rollback", d.rollback_ready, failed, before, original
+        )
+        d.rollback_ready(failed, before, d.head)
+
+    def test_rollback_rechecks_guard_before_push(self):
+        remote, d, failed, before, *_ = self.rollback_fixture()
+        original = d.head
+
+        def withdrawn():
+            raise ValueError("withdrawn")
+
+        self.assertRaisesRegex(
+            ValueError, "withdrawn", d.rollback, failed, before, original, withdrawn
+        )
+        self.assertEqual(git(remote, "rev-parse", "main"), original)
+
     def test_stg_defaults(self):
         runner = Delivery.__new__(Delivery)
         runner.c = self.c
@@ -206,7 +337,7 @@ class Scope(unittest.TestCase):
         cfg.write_text(json.dumps(config("another")))
         bad = self.base / "wrong"
         result = subprocess.run(
-            [*command[:-1], str(bad)], cwd=self.root, capture_output=True
+            [*command[:-1], str(bad)], check=False, cwd=self.root, capture_output=True
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(bad.exists())
